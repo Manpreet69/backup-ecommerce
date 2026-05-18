@@ -22,6 +22,7 @@ func RegisterRoutes(app *fiber.App, h *Handler) {
 	orders.Get("/:id", h.GetOrderDetails)
 	orders.Get("/:id/track", h.TrackOrder)
 	orders.Patch("/:id/cancel", h.CancelOrder)
+	orders.Patch("/:id/deliver", h.DeliverOrder)
 
 	seller := api.Group(
 		"/seller/orders",

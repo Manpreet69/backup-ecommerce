@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"time"
@@ -37,6 +38,14 @@ type AddressResponse struct {
 	State        string `json:"state"`
 	Country      string `json:"country"`
 	Pincode      string `json:"pincode"`
+}
+
+type UserProfileResponse struct {
+	ID    uint   `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Phone string `json:"phone"`
+	Role  string `json:"role"`
 }
 
 type InventoryResponse struct {
@@ -196,6 +205,36 @@ func FetchUserAddresses(
 
 	return result.Data, nil
 }
+
+func FetchUserProfile(userID uint) (*UserProfileResponse, error) {
+	url := fmt.Sprintf(
+		"%s/api/v1/internal/users/%d",
+		os.Getenv("USER_SERVICE_URL"),
+		userID,
+	)
+
+	resp, err := httpClient.Get(url)
+	if err != nil {
+		return nil, err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("failed to fetch user profile")
+	}
+
+	var result struct {
+		Data UserProfileResponse `json:"data"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+
+	return &result.Data, nil
+}
+
 func FetchInventory(
 	productID uint,
 ) (*InventoryResponse, error) {
@@ -345,4 +384,50 @@ func ClearCart(token string) error {
 	}
 
 	return nil
+}
+
+func SendDeliveryOTPSMS(phone string, otp string) error {
+	url := fmt.Sprintf(
+		"%s/sms/send",
+		messageServiceURL(),
+	)
+
+	payload := map[string]interface{}{
+		"to":       phone,
+		"template": "otp",
+		"data": map[string]string{
+			"otp": otp,
+		},
+	}
+
+	jsonBody, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	resp, err := httpClient.Post(
+		url,
+		"application/json",
+		bytes.NewBuffer(jsonBody),
+	)
+	if err != nil {
+		return err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("failed to send delivery otp: %s", string(body))
+	}
+
+	return nil
+}
+
+func messageServiceURL() string {
+	if url := os.Getenv("MESSAGE_SERVICE_URL"); url != "" {
+		return url
+	}
+
+	return "http://message-service:3002"
 }

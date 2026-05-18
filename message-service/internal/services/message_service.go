@@ -67,6 +67,24 @@ func (s *MessageService) SendEmail(req models.EmailRequest) error {
 			req.Data["link"].(string),
 		)
 
+	case "order_created":
+
+		content = templates.OrderCreatedTemplate(
+			req.Data["name"].(string),
+			req.Data["order_id"].(string),
+			req.Data["total_amount"].(string),
+			req.Data["items_summary"].(string),
+		)
+
+	case "order_delivered":
+
+		content = templates.OrderDeliveredTemplate(
+			req.Data["name"].(string),
+			req.Data["order_id"].(string),
+			req.Data["total_amount"].(string),
+			req.Data["items_summary"].(string),
+		)
+
 	default:
 
 		return errors.New("no template found")

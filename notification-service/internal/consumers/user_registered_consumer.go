@@ -15,6 +15,8 @@ import (
 const UserRegisteredQueue = "user.registered"
 const OTPEmailQueue = "email.otp"
 const VerificationEmailQueue = "email.verification"
+const OrderCreatedQueue = "order.created"
+const OrderDeliveredQueue = "order.delivered"
 
 func StartEmailConsumers(service *services.NotificationService) {
 	go startConsumer(UserRegisteredQueue, func(body []byte) error {
@@ -58,6 +60,45 @@ func StartEmailConsumers(service *services.NotificationService) {
 		log.Println("Verification email processed for", event.Email)
 		return nil
 	})
+
+	go startConsumer(OrderCreatedQueue, func(body []byte) error {
+		var event models.OrderEmailEvent
+		if err := json.Unmarshal(body, &event); err != nil {
+			return err
+		}
+
+		if err := service.HandleOrderCreated(orderEmailEventMap(event)); err != nil {
+			return err
+		}
+
+		log.Println("Order created email processed for", event.Email)
+		return nil
+	})
+
+	go startConsumer(OrderDeliveredQueue, func(body []byte) error {
+		var event models.OrderEmailEvent
+		if err := json.Unmarshal(body, &event); err != nil {
+			return err
+		}
+
+		if err := service.HandleOrderDelivered(orderEmailEventMap(event)); err != nil {
+			return err
+		}
+
+		log.Println("Order delivered email processed for", event.Email)
+		return nil
+	})
+}
+
+func orderEmailEventMap(event models.OrderEmailEvent) map[string]string {
+	return map[string]string{
+		"name":          event.Name,
+		"email":         event.Email,
+		"order_id":      event.OrderID,
+		"total_amount":  event.TotalAmount,
+		"status":        event.Status,
+		"items_summary": event.ItemsSummary,
+	}
 }
 
 func startConsumer(queueName string, handler func([]byte) error) {

@@ -1,6 +1,14 @@
 package order
 
-import "errors"
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+)
 
 type Service struct {
 	Repo *Repository
@@ -32,6 +40,8 @@ func (s *Service) CreateOrder(
 		return nil, errors.New("order created but failed to clear cart")
 	}
 
+	publishOrderCreatedNotification(userID, order)
+
 	return order, nil
 }
 
@@ -59,12 +69,19 @@ func (s *Service) CreateDirectOrder(
 
 	item := cartItemFromProduct(*product, req.Quantity)
 
-	return s.createOrderFromItems(
+	order, err := s.createOrderFromItems(
 		userID,
 		token,
 		req.AddressID,
 		[]CartItemResponse{item},
 	)
+	if err != nil {
+		return nil, err
+	}
+
+	publishOrderCreatedNotification(userID, order)
+
+	return order, nil
 }
 
 func (s *Service) createOrderFromItems(
@@ -291,8 +308,13 @@ func (s *Service) UpdateOrderStatus(
 		return errors.New("invalid order status transition")
 	}
 
-	if status == OrderRejected {
+	switch status {
+	case OrderRejected:
 		if err := restoreOrderInventory(order); err != nil {
+			return err
+		}
+	case OrderOutForDelivery:
+		if err := prepareDeliveryOTP(order); err != nil {
 			return err
 		}
 	}
@@ -300,6 +322,41 @@ func (s *Service) UpdateOrderStatus(
 	order.Status = status
 
 	return s.Repo.SaveOrder(order)
+}
+
+func (s *Service) DeliverOrder(
+	userID uint,
+	id uint,
+	otp string,
+) error {
+	order, err := s.Repo.FindOrderByID(id)
+	if err != nil {
+		return errors.New("order not found")
+	}
+
+	if order.UserID != userID {
+		return errors.New("unauthorized")
+	}
+
+	if order.Status != OrderOutForDelivery {
+		return errors.New("only out for delivery orders can be delivered")
+	}
+
+	if err := verifyDeliveryOTP(order, otp); err != nil {
+		return err
+	}
+
+	now := time.Now()
+	order.DeliveryOTPVerifiedAt = &now
+	order.Status = OrderDelivered
+
+	if err := s.Repo.SaveOrder(order); err != nil {
+		return err
+	}
+
+	publishOrderDeliveredNotification(userID, order)
+
+	return nil
 }
 
 func (s *Service) CancelOrder(
@@ -345,21 +402,40 @@ func isValidSellerStatusTransition(
 	current OrderStatus,
 	next OrderStatus,
 ) bool {
-	allowed := map[OrderStatus][]OrderStatus{
-		OrderPending: {
-			OrderConfirmed,
-			OrderRejected,
-		},
-		OrderConfirmed: {
-			OrderPacked,
-		},
-		OrderPacked: {
-			OrderOutForDelivery,
-		},
-		OrderOutForDelivery: {
-			OrderDelivered,
-		},
-	}
+	var allowed = map[OrderStatus][]OrderStatus{
+	OrderPending: {
+		OrderConfirmed,
+		OrderRejected,
+		OrderCancelled,
+	},
+
+	OrderConfirmed: {
+		OrderPacked,
+		OrderCancelled,
+	},
+
+	OrderPacked: {
+		OrderAgentAssigned,
+		OrderCancelled,
+	},
+
+	OrderAgentAssigned: {
+		OrderShipped,
+	},
+
+	OrderShipped: {
+		OrderOutForDelivery,
+	},
+
+	OrderOutForDelivery: {
+		OrderDelivered,
+	},
+
+	
+	OrderDelivered: {},
+	OrderRejected:  {},
+	OrderCancelled: {},
+}
 
 	for _, allowedNext := range allowed[current] {
 		if next == allowedNext {
@@ -368,6 +444,79 @@ func isValidSellerStatusTransition(
 	}
 
 	return false
+}
+
+func prepareDeliveryOTP(order *Order) error {
+	otp, err := generateDeliveryOTP()
+	if err != nil {
+		return errors.New("failed to generate delivery otp")
+	}
+
+	expiresAt := time.Now().Add(10 * time.Minute)
+	order.DeliveryOTPHash = hashDeliveryOTP(otp)
+	order.DeliveryOTPExpiresAt = &expiresAt
+	order.DeliveryOTPVerifiedAt = nil
+
+	if err := SendDeliveryOTPSMS(order.Phone, otp); err != nil {
+		return fmt.Errorf("failed to send delivery otp: %w", err)
+	}
+
+	return nil
+}
+
+func verifyDeliveryOTP(order *Order, otp string) error {
+	if order.DeliveryOTPHash == "" || order.DeliveryOTPExpiresAt == nil {
+		return errors.New("delivery otp not generated")
+	}
+
+	if time.Now().After(*order.DeliveryOTPExpiresAt) {
+		return errors.New("delivery otp expired")
+	}
+
+	if hashDeliveryOTP(otp) != order.DeliveryOTPHash {
+		return errors.New("invalid delivery otp")
+	}
+
+	return nil
+}
+
+func generateDeliveryOTP() (string, error) {
+	var b [3]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+
+	n := int(b[0])<<16 | int(b[1])<<8 | int(b[2])
+	return fmt.Sprintf("%06d", n%1000000), nil
+}
+
+func hashDeliveryOTP(otp string) string {
+	sum := sha256.Sum256([]byte(otp))
+	return hex.EncodeToString(sum[:])
+}
+
+func publishOrderCreatedNotification(userID uint, order *Order) {
+	profile, err := FetchUserProfile(userID)
+	if err != nil {
+		log.Println("failed to fetch user profile for order created email:", err)
+		return
+	}
+
+	if err := PublishOrderCreatedEmail(profile, order); err != nil {
+		log.Println("failed to publish order created email:", err)
+	}
+}
+
+func publishOrderDeliveredNotification(userID uint, order *Order) {
+	profile, err := FetchUserProfile(userID)
+	if err != nil {
+		log.Println("failed to fetch user profile for order delivered email:", err)
+		return
+	}
+
+	if err := PublishOrderDeliveredEmail(profile, order); err != nil {
+		log.Println("failed to publish order delivered email:", err)
+	}
 }
 
 func restoreCartInventory(items []CartItemResponse) {

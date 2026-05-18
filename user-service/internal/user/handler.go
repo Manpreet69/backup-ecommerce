@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"user-service/pkg/utils"
 
@@ -88,6 +89,31 @@ func (h *Handler) GetAddresses(c *fiber.Ctx) error {
 		200,
 		"addresses fetched successfully",
 		addresses,
+	)
+}
+
+func (h *Handler) GetInternalUser(c *fiber.Ctx) error {
+	userID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || userID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid user id")
+	}
+
+	user, err := h.Service.FindByID(uint(userID))
+	if err != nil {
+		return utils.ErrorResponse(c, 404, err.Error())
+	}
+
+	return utils.SuccessResponse(
+		c,
+		200,
+		"user fetched successfully",
+		fiber.Map{
+			"id":    user.ID,
+			"name":  user.Name,
+			"email": user.Email,
+			"phone": user.Phone,
+			"role":  user.Role,
+		},
 	)
 }
 

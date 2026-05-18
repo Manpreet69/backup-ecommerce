@@ -1,6 +1,10 @@
 package order
 
-import "gorm.io/gorm"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 type Order struct {
 	gorm.Model
@@ -23,6 +27,10 @@ type Order struct {
 	Status OrderStatus `gorm:"type:varchar(40);default:'PENDING'"`
 
 	TotalAmount float64
+
+	DeliveryOTPHash       string
+	DeliveryOTPExpiresAt  *time.Time
+	DeliveryOTPVerifiedAt *time.Time
 
 	Items []OrderItem `gorm:"foreignKey:OrderID"`
 }

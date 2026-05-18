@@ -3,6 +3,7 @@ package order
 import (
 	"order-service/pkg/utils"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -230,6 +231,8 @@ func (h *Handler) UpdateOrderStatus(c *fiber.Ctx) error {
 		return utils.ErrorResponse(c, 400, "status is required")
 	}
 
+	req.Status = OrderStatus(strings.ToUpper(strings.TrimSpace(string(req.Status))))
+
 	if err := h.Service.UpdateOrderStatus(
 		sellerID,
 		uint(orderID),
@@ -242,6 +245,39 @@ func (h *Handler) UpdateOrderStatus(c *fiber.Ctx) error {
 		c,
 		200,
 		"order status updated successfully",
+		nil,
+	)
+}
+
+func (h *Handler) DeliverOrder(c *fiber.Ctx) error {
+	userID := c.Locals("user_id").(uint)
+
+	orderID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || orderID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid order id")
+	}
+
+	var req DeliverOrderRequest
+	if err := c.BodyParser(&req); err != nil {
+		return utils.ErrorResponse(c, 400, "invalid body")
+	}
+
+	if req.OTP == "" {
+		return utils.ErrorResponse(c, 400, "otp is required")
+	}
+
+	if err := h.Service.DeliverOrder(
+		userID,
+		uint(orderID),
+		req.OTP,
+	); err != nil {
+		return utils.ErrorResponse(c, 400, err.Error())
+	}
+
+	return utils.SuccessResponse(
+		c,
+		200,
+		"order delivered successfully",
 		nil,
 	)
 }

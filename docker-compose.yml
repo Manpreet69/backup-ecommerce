@@ -139,6 +139,7 @@ services:
       - ./order-service/.env
     depends_on:
       - order-db
+      - rabbitmq
 
 volumes:
   postgres_data:

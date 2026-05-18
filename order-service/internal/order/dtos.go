@@ -14,6 +14,10 @@ type UpdateOrderStatusRequest struct {
 	Status OrderStatus `json:"status" validate:"required"`
 }
 
+type DeliverOrderRequest struct {
+	OTP string `json:"otp" validate:"required"`
+}
+
 type TrackOrderResponse struct {
 	OrderID uint        `json:"order_id"`
 	Status  OrderStatus `json:"status"`
