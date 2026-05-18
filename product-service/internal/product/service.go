@@ -332,3 +332,18 @@ func (s *Service) ReduceStock(
 
 	return nil
 }
+
+func (s *Service) RestoreStock(
+	productID uint,
+	quantity int,
+) error {
+	if quantity <= 0 {
+		return errors.New("invalid quantity")
+	}
+
+	if err := s.Repo.RestoreStock(productID, quantity); err != nil {
+		return errors.New("failed to restore stock")
+	}
+
+	return nil
+}

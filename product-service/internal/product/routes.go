@@ -69,7 +69,9 @@ func RegisterRoutes(
 	)
 	internal := api.Group("/internal/products")
 
-internal.Get("/:id/inventory", handler.GetInventory)
+	internal.Get("/:id/inventory", handler.GetInventory)
 
-internal.Patch("/:id/reduce-stock", handler.ReduceStock)
+	internal.Patch("/:id/reduce-stock", handler.ReduceStock)
+
+	internal.Patch("/:id/restore-stock", handler.RestoreStock)
 }

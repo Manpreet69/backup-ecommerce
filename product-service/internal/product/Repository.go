@@ -117,3 +117,19 @@ func (r *Repository) ReduceStock(
 
 	return nil
 }
+
+func (r *Repository) RestoreStock(
+	productID uint,
+	quantity int,
+) error {
+	result := r.DB.Exec(`
+		UPDATE products
+		SET stock = stock + ?
+		WHERE id = ?
+	`,
+		quantity,
+		productID,
+	)
+
+	return result.Error
+}

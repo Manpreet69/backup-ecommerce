@@ -40,6 +40,20 @@ func (r *Repository) FindOrderByID(id uint) (*Order, error) {
 	return &order, nil
 }
 
+func (r *Repository) FindOrdersBySeller(sellerID uint) ([]Order, error) {
+	var orders []Order
+
+	err := r.DB.
+		Distinct("orders.*").
+		Joins("JOIN order_items ON order_items.order_id = orders.id").
+		Preload("Items", "seller_id = ?", sellerID).
+		Where("order_items.seller_id = ?", sellerID).
+		Order("orders.created_at desc").
+		Find(&orders).Error
+
+	return orders, err
+}
+
 func (r *Repository) SaveOrder(order *Order) error {
 	return r.DB.Save(order).Error
 }

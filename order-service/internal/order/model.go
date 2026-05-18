@@ -35,10 +35,20 @@ type OrderItem struct {
 	ProductID uint
 	SellerID  uint
 
-	ProductName string
+	ProductName  string
 	ProductImage string
 
 	Quantity int
 	Price    float64
 	Subtotal float64
+}
+
+func (o Order) ContainsSeller(sellerID uint) bool {
+	for _, item := range o.Items {
+		if item.SellerID == sellerID {
+			return true
+		}
+	}
+
+	return false
 }

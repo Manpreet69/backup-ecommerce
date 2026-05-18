@@ -265,3 +265,36 @@ func (h *Handler) ReduceStock(c *fiber.Ctx) error {
 		nil,
 	)
 }
+
+func (h *Handler) RestoreStock(c *fiber.Ctx) error {
+
+	productID, err := c.ParamsInt("id")
+	if err != nil {
+		return utils.ErrorResponse(c, 400, "invalid product id")
+	}
+
+	type reqBody struct {
+		Quantity int `json:"quantity"`
+	}
+
+	var req reqBody
+
+	if err := c.BodyParser(&req); err != nil {
+		return utils.ErrorResponse(c, 400, "invalid body")
+	}
+
+	if err := h.Service.RestoreStock(
+		uint(productID),
+		req.Quantity,
+	); err != nil {
+
+		return utils.ErrorResponse(c, 400, err.Error())
+	}
+
+	return utils.SuccessResponse(
+		c,
+		200,
+		"stock restored successfully",
+		nil,
+	)
+}
