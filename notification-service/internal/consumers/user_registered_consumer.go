@@ -92,12 +92,15 @@ func StartEmailConsumers(service *services.NotificationService) {
 
 func orderEmailEventMap(event models.OrderEmailEvent) map[string]string {
 	return map[string]string{
-		"name":          event.Name,
-		"email":         event.Email,
-		"order_id":      event.OrderID,
-		"total_amount":  event.TotalAmount,
-		"status":        event.Status,
-		"items_summary": event.ItemsSummary,
+		"name":               event.Name,
+		"email":              event.Email,
+		"order_id":           event.OrderID,
+		"total_amount":       event.TotalAmount,
+		"status":             event.Status,
+		"shipping_address":   event.ShippingAddress,
+		"seller_summary":     event.SellerSummary,
+		"invoice_items_html": event.InvoiceItemsHTML,
+		"items_summary":      event.ItemsSummary,
 	}
 }
 

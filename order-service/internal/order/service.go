@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"time"
 )
 
@@ -196,29 +197,73 @@ func buildOrder(
 	}
 
 	var total float64
+	itemsBySeller := groupItemsBySeller(items)
+	sellerIDs := sortedSellerIDs(itemsBySeller)
 
-	for _, item := range items {
+	for _, sellerID := range sellerIDs {
+		subOrder := SubOrder{
+			SellerID:          sellerID,
+			Status:            OrderPending,
+			ShippingAddressID: selectedAddress.ID,
+			FullName:          selectedAddress.FullName,
+			Phone:             selectedAddress.Phone,
+			AddressLine1:      selectedAddress.AddressLine1,
+			AddressLine2:      selectedAddress.AddressLine2,
+			Landmark:          selectedAddress.Landmark,
+			City:              selectedAddress.City,
+			State:             selectedAddress.State,
+			Country:           selectedAddress.Country,
+			Pincode:           selectedAddress.Pincode,
+		}
 
-		subtotal := float64(item.Quantity) * item.Price
+		for _, item := range itemsBySeller[sellerID] {
+			subtotal := float64(item.Quantity) * item.Price
 
-		order.Items = append(order.Items, OrderItem{
-			ProductID: item.ProductID,
-			SellerID:  item.SellerID,
+			subOrder.Items = append(subOrder.Items, OrderItem{
+				ProductID: item.ProductID,
 
-			ProductName:  item.ProductName,
-			ProductImage: item.ProductImage,
+				ProductName:  item.ProductName,
+				ProductImage: item.ProductImage,
 
-			Quantity: item.Quantity,
-			Price:    item.Price,
-			Subtotal: subtotal,
-		})
+				Quantity: item.Quantity,
+				Price:    item.Price,
+				Subtotal: subtotal,
+			})
 
-		total += subtotal
+			subOrder.Subtotal += subtotal
+			total += subtotal
+		}
+
+		order.SubOrders = append(order.SubOrders, subOrder)
 	}
 
 	order.TotalAmount = total
 
 	return order
+}
+
+func groupItemsBySeller(items []CartItemResponse) map[uint][]CartItemResponse {
+	groupedItems := make(map[uint][]CartItemResponse)
+
+	for _, item := range items {
+		groupedItems[item.SellerID] = append(groupedItems[item.SellerID], item)
+	}
+
+	return groupedItems
+}
+
+func sortedSellerIDs(itemsBySeller map[uint][]CartItemResponse) []uint {
+	sellerIDs := make([]uint, 0, len(itemsBySeller))
+
+	for sellerID := range itemsBySeller {
+		sellerIDs = append(sellerIDs, sellerID)
+	}
+
+	sort.Slice(sellerIDs, func(i, j int) bool {
+		return sellerIDs[i] < sellerIDs[j]
+	})
+
+	return sellerIDs
 }
 
 func (s *Service) GetUserOrders(userID uint) ([]Order, error) {
@@ -242,52 +287,60 @@ func (s *Service) GetUserOrderByID(userID uint, orderID uint) (*Order, error) {
 	return order, nil
 }
 
-func (s *Service) GetSellerOrders(sellerID uint) ([]Order, error) {
-	return s.Repo.FindOrdersBySeller(sellerID)
+func (s *Service) GetSellerOrders(sellerID uint) ([]SubOrder, error) {
+	return s.Repo.FindSubOrdersBySeller(sellerID)
 }
 
 func (s *Service) ConfirmOrder(sellerID uint, id uint) error {
 
-	order, err := s.Repo.FindOrderByID(id)
+	subOrder, err := s.Repo.FindSubOrderByID(id)
 	if err != nil {
-		return errors.New("order not found")
+		return errors.New("suborder not found")
 	}
 
-	if !order.ContainsSeller(sellerID) {
+	if subOrder.SellerID != sellerID {
 		return errors.New("unauthorized")
 	}
 
-	if order.Status != OrderPending {
-		return errors.New("only pending orders can be confirmed")
+	if subOrder.Status != OrderPending {
+		return errors.New("only pending suborders can be confirmed")
 	}
 
-	order.Status = OrderConfirmed
+	subOrder.Status = OrderConfirmed
 
-	return s.Repo.SaveOrder(order)
+	if err := s.Repo.SaveSubOrder(subOrder); err != nil {
+		return err
+	}
+
+	return s.refreshParentOrderStatus(subOrder.OrderID)
 }
 
 func (s *Service) RejectOrder(sellerID uint, id uint) error {
 
-	order, err := s.Repo.FindOrderByID(id)
+	subOrder, err := s.Repo.FindSubOrderByID(id)
 	if err != nil {
-		return errors.New("order not found")
+		return errors.New("suborder not found")
 	}
 
-	if !order.ContainsSeller(sellerID) {
+	if subOrder.SellerID != sellerID {
 		return errors.New("unauthorized")
 	}
 
-	if order.Status != OrderPending {
-		return errors.New("only pending orders can be rejected")
+	if subOrder.Status != OrderPending {
+		return errors.New("only pending suborders can be rejected")
 	}
 
-	if err := restoreOrderInventory(order); err != nil {
+	if err := restoreSubOrderInventory(subOrder); err != nil {
 		return err
 	}
 
-	order.Status = OrderRejected
+	subOrder.Status = OrderRejected
 
-	return s.Repo.SaveOrder(order)
+	if err := s.Repo.SaveSubOrder(subOrder); err != nil {
+		return err
+	}
+
+	return s.refreshParentOrderStatus(subOrder.OrderID)
 }
 
 func (s *Service) UpdateOrderStatus(
@@ -295,33 +348,37 @@ func (s *Service) UpdateOrderStatus(
 	id uint,
 	status OrderStatus,
 ) error {
-	order, err := s.Repo.FindOrderByID(id)
+	subOrder, err := s.Repo.FindSubOrderByID(id)
 	if err != nil {
-		return errors.New("order not found")
+		return errors.New("suborder not found")
 	}
 
-	if !order.ContainsSeller(sellerID) {
+	if subOrder.SellerID != sellerID {
 		return errors.New("unauthorized")
 	}
 
-	if !isValidSellerStatusTransition(order.Status, status) {
-		return errors.New("invalid order status transition")
+	if !isValidSellerStatusTransition(subOrder.Status, status) {
+		return errors.New("invalid suborder status transition")
 	}
 
 	switch status {
 	case OrderRejected:
-		if err := restoreOrderInventory(order); err != nil {
+		if err := restoreSubOrderInventory(subOrder); err != nil {
 			return err
 		}
 	case OrderOutForDelivery:
-		if err := prepareDeliveryOTP(order); err != nil {
+		if err := prepareDeliveryOTP(subOrder); err != nil {
 			return err
 		}
 	}
 
-	order.Status = status
+	subOrder.Status = status
 
-	return s.Repo.SaveOrder(order)
+	if err := s.Repo.SaveSubOrder(subOrder); err != nil {
+		return err
+	}
+
+	return s.refreshParentOrderStatus(subOrder.OrderID)
 }
 
 func (s *Service) DeliverOrder(
@@ -329,32 +386,43 @@ func (s *Service) DeliverOrder(
 	id uint,
 	otp string,
 ) error {
-	order, err := s.Repo.FindOrderByID(id)
+	subOrder, err := s.Repo.FindSubOrderByID(id)
 	if err != nil {
-		return errors.New("order not found")
+		return errors.New("suborder not found")
 	}
 
-	if order.UserID != userID {
+	if subOrder.Order.UserID != userID {
 		return errors.New("unauthorized")
 	}
 
-	if order.Status != OrderOutForDelivery {
-		return errors.New("only out for delivery orders can be delivered")
+	if subOrder.Status != OrderOutForDelivery {
+		return errors.New("only out for delivery suborders can be delivered")
 	}
 
-	if err := verifyDeliveryOTP(order, otp); err != nil {
+	if err := verifyDeliveryOTP(subOrder, otp); err != nil {
 		return err
 	}
 
 	now := time.Now()
-	order.DeliveryOTPVerifiedAt = &now
-	order.Status = OrderDelivered
+	subOrder.DeliveryOTPVerifiedAt = &now
+	subOrder.Status = OrderDelivered
 
-	if err := s.Repo.SaveOrder(order); err != nil {
+	if err := s.Repo.SaveSubOrder(subOrder); err != nil {
 		return err
 	}
 
-	publishOrderDeliveredNotification(userID, order)
+	if err := s.refreshParentOrderStatus(subOrder.OrderID); err != nil {
+		return err
+	}
+
+	order, err := s.Repo.FindOrderByID(subOrder.OrderID)
+	if err != nil {
+		return nil
+	}
+
+	if order.Status == OrderDelivered {
+		publishOrderDeliveredNotification(userID, order)
+	}
 
 	return nil
 }
@@ -377,21 +445,71 @@ func (s *Service) CancelOrder(
 		return errors.New("order already cancelled")
 	}
 
-	if order.Status == OrderRejected {
-		return errors.New("rejected order cannot be cancelled")
+	for index := range order.SubOrders {
+		subOrder := &order.SubOrders[index]
+		if subOrder.Status == OrderCancelled || subOrder.Status == OrderRejected {
+			continue
+		}
+
+		if !isBuyerCancellableStatus(subOrder.Status) {
+			return errors.New("order cannot be cancelled after fulfillment has started")
+		}
 	}
 
-	if !isBuyerCancellableStatus(order.Status) {
-		return errors.New("order cannot be cancelled after fulfillment has started")
+	for index := range order.SubOrders {
+		subOrder := &order.SubOrders[index]
+		if subOrder.Status == OrderCancelled || subOrder.Status == OrderRejected {
+			continue
+		}
+
+		if err := restoreSubOrderInventory(subOrder); err != nil {
+			return err
+		}
+
+		subOrder.Status = OrderCancelled
+		if err := s.Repo.SaveSubOrder(subOrder); err != nil {
+			return err
+		}
 	}
 
-	if err := restoreOrderInventory(order); err != nil {
+	return s.refreshParentOrderStatus(order.ID)
+}
+
+func (s *Service) CancelSubOrder(
+	userID uint,
+	subOrderID uint,
+) error {
+	subOrder, err := s.Repo.FindSubOrderByID(subOrderID)
+	if err != nil {
+		return errors.New("suborder not found")
+	}
+
+	if subOrder.Order.UserID != userID {
+		return errors.New("unauthorized")
+	}
+
+	if subOrder.Status == OrderCancelled {
+		return errors.New("suborder already cancelled")
+	}
+
+	if subOrder.Status == OrderRejected {
+		return errors.New("rejected suborder cannot be cancelled")
+	}
+
+	if !isBuyerCancellableStatus(subOrder.Status) {
+		return errors.New("suborder cannot be cancelled after fulfillment has started")
+	}
+
+	if err := restoreSubOrderInventory(subOrder); err != nil {
 		return err
 	}
 
-	order.Status = OrderCancelled
+	subOrder.Status = OrderCancelled
+	if err := s.Repo.SaveSubOrder(subOrder); err != nil {
+		return err
+	}
 
-	return s.Repo.SaveOrder(order)
+	return s.refreshParentOrderStatus(subOrder.OrderID)
 }
 
 func isBuyerCancellableStatus(status OrderStatus) bool {
@@ -403,39 +521,38 @@ func isValidSellerStatusTransition(
 	next OrderStatus,
 ) bool {
 	var allowed = map[OrderStatus][]OrderStatus{
-	OrderPending: {
-		OrderConfirmed,
-		OrderRejected,
-		OrderCancelled,
-	},
+		OrderPending: {
+			OrderConfirmed,
+			OrderRejected,
+			OrderCancelled,
+		},
 
-	OrderConfirmed: {
-		OrderPacked,
-		OrderCancelled,
-	},
+		OrderConfirmed: {
+			OrderPacked,
+			OrderCancelled,
+		},
 
-	OrderPacked: {
-		OrderAgentAssigned,
-		OrderCancelled,
-	},
+		OrderPacked: {
+			OrderAgentAssigned,
+			OrderCancelled,
+		},
 
-	OrderAgentAssigned: {
-		OrderShipped,
-	},
+		OrderAgentAssigned: {
+			OrderShipped,
+		},
 
-	OrderShipped: {
-		OrderOutForDelivery,
-	},
+		OrderShipped: {
+			OrderOutForDelivery,
+		},
 
-	OrderOutForDelivery: {
-		OrderDelivered,
-	},
+		OrderOutForDelivery: {
+			OrderDelivered,
+		},
 
-	
-	OrderDelivered: {},
-	OrderRejected:  {},
-	OrderCancelled: {},
-}
+		OrderDelivered: {},
+		OrderRejected:  {},
+		OrderCancelled: {},
+	}
 
 	for _, allowedNext := range allowed[current] {
 		if next == allowedNext {
@@ -446,34 +563,34 @@ func isValidSellerStatusTransition(
 	return false
 }
 
-func prepareDeliveryOTP(order *Order) error {
+func prepareDeliveryOTP(subOrder *SubOrder) error {
 	otp, err := generateDeliveryOTP()
 	if err != nil {
 		return errors.New("failed to generate delivery otp")
 	}
 
 	expiresAt := time.Now().Add(10 * time.Minute)
-	order.DeliveryOTPHash = hashDeliveryOTP(otp)
-	order.DeliveryOTPExpiresAt = &expiresAt
-	order.DeliveryOTPVerifiedAt = nil
+	subOrder.DeliveryOTPHash = hashDeliveryOTP(otp)
+	subOrder.DeliveryOTPExpiresAt = &expiresAt
+	subOrder.DeliveryOTPVerifiedAt = nil
 
-	if err := SendDeliveryOTPSMS(order.Phone, otp); err != nil {
+	if err := SendDeliveryOTPSMS(subOrder.Phone, otp); err != nil {
 		return fmt.Errorf("failed to send delivery otp: %w", err)
 	}
 
 	return nil
 }
 
-func verifyDeliveryOTP(order *Order, otp string) error {
-	if order.DeliveryOTPHash == "" || order.DeliveryOTPExpiresAt == nil {
+func verifyDeliveryOTP(subOrder *SubOrder, otp string) error {
+	if subOrder.DeliveryOTPHash == "" || subOrder.DeliveryOTPExpiresAt == nil {
 		return errors.New("delivery otp not generated")
 	}
 
-	if time.Now().After(*order.DeliveryOTPExpiresAt) {
+	if time.Now().After(*subOrder.DeliveryOTPExpiresAt) {
 		return errors.New("delivery otp expired")
 	}
 
-	if hashDeliveryOTP(otp) != order.DeliveryOTPHash {
+	if hashDeliveryOTP(otp) != subOrder.DeliveryOTPHash {
 		return errors.New("invalid delivery otp")
 	}
 
@@ -525,12 +642,63 @@ func restoreCartInventory(items []CartItemResponse) {
 	}
 }
 
-func restoreOrderInventory(order *Order) error {
-	for _, item := range order.Items {
+func restoreSubOrderInventory(subOrder *SubOrder) error {
+	for _, item := range subOrder.Items {
 		if err := RestoreInventory(item.ProductID, item.Quantity); err != nil {
 			return errors.New("failed to restore inventory")
 		}
 	}
 
 	return nil
+}
+
+func (s *Service) refreshParentOrderStatus(orderID uint) error {
+	order, err := s.Repo.FindOrderByID(orderID)
+	if err != nil {
+		return errors.New("order not found")
+	}
+
+	order.Status = deriveParentOrderStatus(order.SubOrders)
+
+	return s.Repo.SaveOrder(order)
+}
+
+func deriveParentOrderStatus(subOrders []SubOrder) OrderStatus {
+	if len(subOrders) == 0 {
+		return OrderPending
+	}
+
+	statusCounts := make(map[OrderStatus]int)
+	for _, subOrder := range subOrders {
+		statusCounts[subOrder.Status]++
+	}
+
+	if len(statusCounts) == 1 {
+		return subOrders[0].Status
+	}
+
+	cancelledCount := statusCounts[OrderCancelled] + statusCounts[OrderRejected]
+	if cancelledCount > 0 {
+		if cancelledCount == len(subOrders) {
+			return OrderCancelled
+		}
+
+		return OrderPartiallyCancelled
+	}
+
+	if statusCounts[OrderDelivered] > 0 ||
+		statusCounts[OrderOutForDelivery] > 0 ||
+		statusCounts[OrderShipped] > 0 {
+		return OrderPartiallyShipped
+	}
+
+	if statusCounts[OrderAgentAssigned] > 0 || statusCounts[OrderPacked] > 0 {
+		return OrderPacked
+	}
+
+	if statusCounts[OrderConfirmed] > 0 {
+		return OrderPartiallyConfirmed
+	}
+
+	return OrderPending
 }

@@ -73,7 +73,10 @@ func (s *MessageService) SendEmail(req models.EmailRequest) error {
 			req.Data["name"].(string),
 			req.Data["order_id"].(string),
 			req.Data["total_amount"].(string),
-			req.Data["items_summary"].(string),
+			req.Data["status"].(string),
+			req.Data["shipping_address"].(string),
+			req.Data["seller_summary"].(string),
+			req.Data["invoice_items_html"].(string),
 		)
 
 	case "order_delivered":
@@ -82,7 +85,10 @@ func (s *MessageService) SendEmail(req models.EmailRequest) error {
 			req.Data["name"].(string),
 			req.Data["order_id"].(string),
 			req.Data["total_amount"].(string),
-			req.Data["items_summary"].(string),
+			req.Data["status"].(string),
+			req.Data["shipping_address"].(string),
+			req.Data["seller_summary"].(string),
+			req.Data["invoice_items_html"].(string),
 		)
 
 	default:

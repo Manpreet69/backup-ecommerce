@@ -28,20 +28,47 @@ type Order struct {
 
 	TotalAmount float64
 
+	SubOrders []SubOrder `gorm:"foreignKey:OrderID"`
+}
+
+type SubOrder struct {
+	gorm.Model
+
+	OrderID  uint  `gorm:"index"`
+	Order    Order `json:"-"`
+	SellerID uint  `gorm:"index"`
+
+	Status OrderStatus `gorm:"type:varchar(40);default:'PENDING'"`
+
+	ShippingAddressID uint
+
+	FullName string
+	Phone    string
+
+	AddressLine1 string
+	AddressLine2 string
+	Landmark     string
+	City         string
+	State        string
+	Country      string
+	Pincode      string
+
+	Subtotal    float64
+	DeliveryFee float64
+
 	DeliveryOTPHash       string
 	DeliveryOTPExpiresAt  *time.Time
 	DeliveryOTPVerifiedAt *time.Time
 
-	Items []OrderItem `gorm:"foreignKey:OrderID"`
+	Items []OrderItem `gorm:"foreignKey:SubOrderID"`
 }
 
 type OrderItem struct {
 	gorm.Model
 
-	OrderID uint `gorm:"index"`
+	SubOrderID uint `gorm:"index"`
 
 	ProductID uint
-	SellerID  uint
 
 	ProductName  string
 	ProductImage string
@@ -49,14 +76,4 @@ type OrderItem struct {
 	Quantity int
 	Price    float64
 	Subtotal float64
-}
-
-func (o Order) ContainsSeller(sellerID uint) bool {
-	for _, item := range o.Items {
-		if item.SellerID == sellerID {
-			return true
-		}
-	}
-
-	return false
 }

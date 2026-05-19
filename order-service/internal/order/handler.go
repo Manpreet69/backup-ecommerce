@@ -131,10 +131,7 @@ func (h *Handler) TrackOrder(c *fiber.Ctx) error {
 		c,
 		200,
 		"order tracking fetched successfully",
-		TrackOrderResponse{
-			OrderID: order.ID,
-			Status:  order.Status,
-		},
+		trackOrderResponse(order),
 	)
 }
 
@@ -169,27 +166,47 @@ func (h *Handler) GetSellerOrders(c *fiber.Ctx) error {
 	return utils.SuccessResponse(
 		c,
 		200,
-		"seller orders fetched successfully",
+		"seller suborders fetched successfully",
 		orders,
 	)
 }
 
-func (h *Handler) ConfirmOrder(c *fiber.Ctx) error {
-	sellerID := c.Locals("user_id").(uint)
+func (h *Handler) CancelSubOrder(c *fiber.Ctx) error {
+	userID := c.Locals("user_id").(uint)
 
-	orderID, err := strconv.Atoi(c.Params("id"))
-	if err != nil || orderID <= 0 {
-		return utils.ErrorResponse(c, 400, "invalid order id")
+	subOrderID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || subOrderID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid suborder id")
 	}
 
-	if err := h.Service.ConfirmOrder(sellerID, uint(orderID)); err != nil {
+	if err := h.Service.CancelSubOrder(userID, uint(subOrderID)); err != nil {
 		return utils.ErrorResponse(c, 400, err.Error())
 	}
 
 	return utils.SuccessResponse(
 		c,
 		200,
-		"order confirmed successfully",
+		"suborder cancelled successfully",
+		nil,
+	)
+}
+
+func (h *Handler) ConfirmOrder(c *fiber.Ctx) error {
+	sellerID := c.Locals("user_id").(uint)
+
+	subOrderID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || subOrderID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid suborder id")
+	}
+
+	if err := h.Service.ConfirmOrder(sellerID, uint(subOrderID)); err != nil {
+		return utils.ErrorResponse(c, 400, err.Error())
+	}
+
+	return utils.SuccessResponse(
+		c,
+		200,
+		"suborder confirmed successfully",
 		nil,
 	)
 }
@@ -197,19 +214,19 @@ func (h *Handler) ConfirmOrder(c *fiber.Ctx) error {
 func (h *Handler) RejectOrder(c *fiber.Ctx) error {
 	sellerID := c.Locals("user_id").(uint)
 
-	orderID, err := strconv.Atoi(c.Params("id"))
-	if err != nil || orderID <= 0 {
-		return utils.ErrorResponse(c, 400, "invalid order id")
+	subOrderID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || subOrderID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid suborder id")
 	}
 
-	if err := h.Service.RejectOrder(sellerID, uint(orderID)); err != nil {
+	if err := h.Service.RejectOrder(sellerID, uint(subOrderID)); err != nil {
 		return utils.ErrorResponse(c, 400, err.Error())
 	}
 
 	return utils.SuccessResponse(
 		c,
 		200,
-		"order rejected successfully",
+		"suborder rejected successfully",
 		nil,
 	)
 }
@@ -217,9 +234,9 @@ func (h *Handler) RejectOrder(c *fiber.Ctx) error {
 func (h *Handler) UpdateOrderStatus(c *fiber.Ctx) error {
 	sellerID := c.Locals("user_id").(uint)
 
-	orderID, err := strconv.Atoi(c.Params("id"))
-	if err != nil || orderID <= 0 {
-		return utils.ErrorResponse(c, 400, "invalid order id")
+	subOrderID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || subOrderID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid suborder id")
 	}
 
 	var req UpdateOrderStatusRequest
@@ -235,7 +252,7 @@ func (h *Handler) UpdateOrderStatus(c *fiber.Ctx) error {
 
 	if err := h.Service.UpdateOrderStatus(
 		sellerID,
-		uint(orderID),
+		uint(subOrderID),
 		req.Status,
 	); err != nil {
 		return utils.ErrorResponse(c, 400, err.Error())
@@ -244,7 +261,7 @@ func (h *Handler) UpdateOrderStatus(c *fiber.Ctx) error {
 	return utils.SuccessResponse(
 		c,
 		200,
-		"order status updated successfully",
+		"suborder status updated successfully",
 		nil,
 	)
 }
@@ -252,9 +269,9 @@ func (h *Handler) UpdateOrderStatus(c *fiber.Ctx) error {
 func (h *Handler) DeliverOrder(c *fiber.Ctx) error {
 	userID := c.Locals("user_id").(uint)
 
-	orderID, err := strconv.Atoi(c.Params("id"))
-	if err != nil || orderID <= 0 {
-		return utils.ErrorResponse(c, 400, "invalid order id")
+	subOrderID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || subOrderID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid suborder id")
 	}
 
 	var req DeliverOrderRequest
@@ -268,7 +285,7 @@ func (h *Handler) DeliverOrder(c *fiber.Ctx) error {
 
 	if err := h.Service.DeliverOrder(
 		userID,
-		uint(orderID),
+		uint(subOrderID),
 		req.OTP,
 	); err != nil {
 		return utils.ErrorResponse(c, 400, err.Error())
@@ -277,7 +294,25 @@ func (h *Handler) DeliverOrder(c *fiber.Ctx) error {
 	return utils.SuccessResponse(
 		c,
 		200,
-		"order delivered successfully",
+		"suborder delivered successfully",
 		nil,
 	)
+}
+
+func trackOrderResponse(order *Order) TrackOrderResponse {
+	response := TrackOrderResponse{
+		OrderID:   order.ID,
+		Status:    order.Status,
+		SubOrders: make([]TrackSubOrderResponse, 0, len(order.SubOrders)),
+	}
+
+	for _, subOrder := range order.SubOrders {
+		response.SubOrders = append(response.SubOrders, TrackSubOrderResponse{
+			SubOrderID: subOrder.ID,
+			SellerID:   subOrder.SellerID,
+			Status:     subOrder.Status,
+		})
+	}
+
+	return response
 }

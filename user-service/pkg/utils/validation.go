@@ -5,10 +5,21 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
 	"github.com/go-playground/validator/v10"
 )
-var validate = validator.New()
 
+var validate = newValidator()
+
+func newValidator() *validator.Validate {
+	v := validator.New()
+
+	_ = v.RegisterValidation("phone", func(fl validator.FieldLevel) bool {
+		return ValidatePhone(fl.Field().String()) == nil
+	})
+
+	return v
+}
 
 func ValidateStruct(i any) error {
 	err := validate.Struct(i)
@@ -16,9 +27,14 @@ func ValidateStruct(i any) error {
 		return nil
 	}
 
+	validationErrors, ok := err.(validator.ValidationErrors)
+	if !ok {
+		return err
+	}
+
 	var msgs []string
 
-	for _, e := range err.(validator.ValidationErrors) {
+	for _, e := range validationErrors {
 		msgs = append(msgs, fieldError(e))
 	}
 
@@ -38,6 +54,8 @@ func fieldError(e validator.FieldError) string {
 		return e.Field() + " must be " + e.Param() + " characters"
 	case "numeric":
 		return e.Field() + " must be numeric"
+	case "phone":
+		return e.Field() + " must be a valid phone number"
 	case "eqfield":
 		return e.Field() + " must match " + e.Param()
 	case "oneof":

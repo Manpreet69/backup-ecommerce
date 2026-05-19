@@ -19,6 +19,13 @@ type DeliverOrderRequest struct {
 }
 
 type TrackOrderResponse struct {
-	OrderID uint        `json:"order_id"`
-	Status  OrderStatus `json:"status"`
+	OrderID   uint                    `json:"order_id"`
+	Status    OrderStatus             `json:"status"`
+	SubOrders []TrackSubOrderResponse `json:"sub_orders"`
+}
+
+type TrackSubOrderResponse struct {
+	SubOrderID uint        `json:"sub_order_id"`
+	SellerID   uint        `json:"seller_id"`
+	Status     OrderStatus `json:"status"`
 }

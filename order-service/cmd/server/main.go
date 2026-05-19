@@ -12,10 +12,10 @@ import (
 
 func main() {
 
-	// // JWT CHECK
-	// if os.Getenv("JWT_SECRET") == "" {
-	// 	log.Fatal("JWT_SECRET is required")
-	// }
+	// JWT CHECK
+	if os.Getenv("JWT_SECRET") == "" {
+		log.Fatal("JWT_SECRET is required")
+	}
 
 	// FIBER
 	app := fiber.New()
@@ -29,17 +29,18 @@ func main() {
 
 	// AUTO MIGRATION
 	db.AutoMigrate(
-	&order.Order{},
-	&order.OrderItem{},
-)
+		&order.Order{},
+		&order.SubOrder{},
+		&order.OrderItem{},
+	)
 
-repo := order.NewRepository(db)
+	repo := order.NewRepository(db)
 
-service := order.NewService(repo)
+	service := order.NewService(repo)
 
-handler := order.NewHandler(service)
+	handler := order.NewHandler(service)
 
-order.RegisterRoutes(app, handler)
+	order.RegisterRoutes(app, handler)
 
 	// PORT
 	port := os.Getenv("PORT")

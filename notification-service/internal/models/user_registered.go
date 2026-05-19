@@ -19,10 +19,13 @@ type VerificationEmailEvent struct {
 }
 
 type OrderEmailEvent struct {
-	Name         string `json:"name"`
-	Email        string `json:"email"`
-	OrderID      string `json:"order_id"`
-	TotalAmount  string `json:"total_amount"`
-	Status       string `json:"status"`
-	ItemsSummary string `json:"items_summary"`
+	Name             string `json:"name"`
+	Email            string `json:"email"`
+	OrderID          string `json:"order_id"`
+	TotalAmount      string `json:"total_amount"`
+	Status           string `json:"status"`
+	ShippingAddress  string `json:"shipping_address"`
+	SellerSummary    string `json:"seller_summary"`
+	InvoiceItemsHTML string `json:"invoice_items_html"`
+	ItemsSummary     string `json:"items_summary"`
 }

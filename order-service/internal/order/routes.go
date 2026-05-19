@@ -22,6 +22,8 @@ func RegisterRoutes(app *fiber.App, h *Handler) {
 	orders.Get("/:id", h.GetOrderDetails)
 	orders.Get("/:id/track", h.TrackOrder)
 	orders.Patch("/:id/cancel", h.CancelOrder)
+	orders.Patch("/sub-orders/:id/cancel", h.CancelSubOrder)
+	orders.Patch("/sub-orders/:id/deliver", h.DeliverOrder)
 	orders.Patch("/:id/deliver", h.DeliverOrder)
 
 	seller := api.Group(
@@ -34,4 +36,15 @@ func RegisterRoutes(app *fiber.App, h *Handler) {
 	seller.Patch("/:id/status", h.UpdateOrderStatus)
 	seller.Patch("/:id/confirm", h.ConfirmOrder)
 	seller.Patch("/:id/reject", h.RejectOrder)
+
+	subOrders := api.Group(
+		"/seller/sub-orders",
+		middleware.RequireAuth(),
+		middleware.RequireRoles("seller"),
+	)
+
+	subOrders.Get("/", h.GetSellerOrders)
+	subOrders.Patch("/:id/status", h.UpdateOrderStatus)
+	subOrders.Patch("/:id/confirm", h.ConfirmOrder)
+	subOrders.Patch("/:id/reject", h.RejectOrder)
 }

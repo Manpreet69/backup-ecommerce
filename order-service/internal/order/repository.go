@@ -18,7 +18,8 @@ func (r *Repository) FindOrdersByUser(userID uint) ([]Order, error) {
 	var orders []Order
 
 	err := r.DB.
-		Preload("Items").
+		Preload("SubOrders").
+		Preload("SubOrders.Items").
 		Where("user_id = ?", userID).
 		Order("created_at desc").
 		Find(&orders).Error
@@ -30,7 +31,8 @@ func (r *Repository) FindOrderByID(id uint) (*Order, error) {
 	var order Order
 
 	err := r.DB.
-		Preload("Items").
+		Preload("SubOrders").
+		Preload("SubOrders.Items").
 		First(&order, id).Error
 
 	if err != nil {
@@ -40,23 +42,42 @@ func (r *Repository) FindOrderByID(id uint) (*Order, error) {
 	return &order, nil
 }
 
-func (r *Repository) FindOrdersBySeller(sellerID uint) ([]Order, error) {
-	var orders []Order
+func (r *Repository) FindSubOrdersBySeller(sellerID uint) ([]SubOrder, error) {
+	var subOrders []SubOrder
 
 	err := r.DB.
-		Distinct("orders.*").
-		Joins("JOIN order_items ON order_items.order_id = orders.id").
-		Preload("Items", "seller_id = ?", sellerID).
-		Where("order_items.seller_id = ?", sellerID).
-		Order("orders.created_at desc").
-		Find(&orders).Error
+		Preload("Items").
+		Preload("Order").
+		Where("seller_id = ?", sellerID).
+		Order("created_at desc").
+		Find(&subOrders).Error
 
-	return orders, err
+	return subOrders, err
+}
+
+func (r *Repository) FindSubOrderByID(id uint) (*SubOrder, error) {
+	var subOrder SubOrder
+
+	err := r.DB.
+		Preload("Items").
+		Preload("Order").
+		First(&subOrder, id).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &subOrder, nil
 }
 
 func (r *Repository) SaveOrder(order *Order) error {
 	return r.DB.Save(order).Error
 }
+
+func (r *Repository) SaveSubOrder(subOrder *SubOrder) error {
+	return r.DB.Save(subOrder).Error
+}
+
 func (r *Repository) WithTx(tx *gorm.DB) *Repository {
 	return &Repository{
 		DB: tx,
