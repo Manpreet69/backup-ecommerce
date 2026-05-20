@@ -52,6 +52,24 @@ func SendVerificationEmail(name, email, link string) error {
 	)
 }
 
+func SendOrderCreatedEmail(eventData map[string]string) error {
+	return sendEmail(
+		eventData["email"],
+		"Order Confirmed #"+eventData["order_id"],
+		"order_created",
+		eventData,
+	)
+}
+
+func SendOrderDeliveredEmail(eventData map[string]string) error {
+	return sendEmail(
+		eventData["email"],
+		"Order Delivered #"+eventData["order_id"],
+		"order_delivered",
+		eventData,
+	)
+}
+
 func sendEmail(to, subject, template string, data map[string]string) error {
 	payload := map[string]interface{}{
 		"to":       to,

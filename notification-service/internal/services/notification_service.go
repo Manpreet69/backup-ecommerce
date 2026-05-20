@@ -34,3 +34,11 @@ func (s *NotificationService) HandleVerificationEmail(name, email, link string) 
 		link,
 	)
 }
+
+func (s *NotificationService) HandleOrderCreated(eventData map[string]string) error {
+	return clients.SendOrderCreatedEmail(eventData)
+}
+
+func (s *NotificationService) HandleOrderDelivered(eventData map[string]string) error {
+	return clients.SendOrderDeliveredEmail(eventData)
+}

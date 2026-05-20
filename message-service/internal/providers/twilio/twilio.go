@@ -4,8 +4,8 @@ import (
 	"message-service/config"
 	"message-service/internal/models"
 
-	openapi "github.com/twilio/twilio-go/rest/api/v2010"
 	"github.com/twilio/twilio-go"
+	openapi "github.com/twilio/twilio-go/rest/api/v2010"
 )
 
 type Provider struct {

@@ -1,6 +1,5 @@
 package cart
 
-
 type AddToCartRequest struct {
 	ProductID uint `json:"product_id"`
 	Quantity  int  `json:"quantity"`
@@ -12,6 +11,7 @@ type UpdateCartItemRequest struct {
 
 type CartItemResponse struct {
 	ProductID        uint    `json:"product_id"`
+	SellerID         uint    `json:"seller_id"`
 	Title            string  `json:"title"`
 	Description      string  `json:"description"`
 	ImageURL         string  `json:"image_url"`
@@ -29,6 +29,7 @@ type CartResponse struct {
 }
 type ProductDTO struct {
 	ID          uint     `json:"id"`
+	SellerID    uint     `json:"seller_id"`
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	Price       float64  `json:"price"`

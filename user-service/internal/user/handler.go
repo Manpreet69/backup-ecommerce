@@ -2,6 +2,7 @@ package user
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"user-service/pkg/utils"
 
@@ -37,6 +38,82 @@ func (h *Handler) Register(c *fiber.Ctx) error {
 		200,
 		"Hi "+user.Name+", successfully registered",
 		nil,
+	)
+}
+
+func (h *Handler) AddAddress(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(uint)
+	if !ok {
+		return utils.ErrorResponse(c, 401, "unauthorized")
+	}
+
+	var req AddAddressRequest
+
+	// parse body
+	if err := c.BodyParser(&req); err != nil {
+		return utils.ErrorResponse(c, 400, "invalid request body")
+	}
+
+	// normalization FIRST
+	req.Phone = utils.NormalizePhone(req.Phone)
+	req.AddressType = strings.ToLower(strings.TrimSpace(req.AddressType))
+
+	// struct validation (ONLY source of truth for validation)
+	if err := utils.ValidateStruct(&req); err != nil {
+		return utils.ErrorResponse(c, 400, err.Error())
+	}
+
+	address, err := h.Service.AddAddress(userID, req)
+	if err != nil {
+		return utils.ErrorResponse(c, 400, err.Error())
+	}
+
+	return utils.SuccessResponse(c, 200, "address added successfully", address)
+}
+func (h *Handler) GetAddresses(c *fiber.Ctx) error {
+
+	userID, ok := c.Locals("user_id").(uint)
+
+	if !ok {
+		return utils.ErrorResponse(c, 401, "unauthorized")
+	}
+
+	addresses, err := h.Service.GetUserAddresses(userID)
+
+	if err != nil {
+		return utils.ErrorResponse(c, 500, "failed to fetch addresses")
+	}
+
+	return utils.SuccessResponse(
+		c,
+		200,
+		"addresses fetched successfully",
+		addresses,
+	)
+}
+
+func (h *Handler) GetInternalUser(c *fiber.Ctx) error {
+	userID, err := strconv.Atoi(c.Params("id"))
+	if err != nil || userID <= 0 {
+		return utils.ErrorResponse(c, 400, "invalid user id")
+	}
+
+	user, err := h.Service.FindByID(uint(userID))
+	if err != nil {
+		return utils.ErrorResponse(c, 404, err.Error())
+	}
+
+	return utils.SuccessResponse(
+		c,
+		200,
+		"user fetched successfully",
+		fiber.Map{
+			"id":    user.ID,
+			"name":  user.Name,
+			"email": user.Email,
+			"phone": user.Phone,
+			"role":  user.Role,
+		},
 	)
 }
 

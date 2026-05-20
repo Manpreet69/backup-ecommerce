@@ -244,6 +244,7 @@ func cartItemResponseFromProduct(product ProductDTO, quantity int) CartItemRespo
 
 	return CartItemResponse{
 		ProductID:        product.ID,
+		SellerID:         product.SellerID,
 		Title:            product.Title,
 		Description:      product.Description,
 		ImageURL:         image,
